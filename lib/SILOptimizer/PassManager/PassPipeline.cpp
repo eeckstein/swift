@@ -1125,6 +1125,13 @@ SILPassPipelinePlan::getPerformancePassPipeline(const SILOptions &Options) {
   // Perform optimizations that specialize.
   addClosureSpecializePassPipeline(P);
 
+  // Run another iteration of the SSA optimizations to optimize the
+  // devirtualized inline caches and constants propagated into closures
+  // (CapturePropagation).
+  addLowLevelPassPipeline(P);
+
+  P.startPipeline("non-OSSA");
+
   P.addKillInvalidDebugValues();
 
   // Must run after all other OSSA optimizations - right before the OwnershipModelEliminator (only
@@ -1136,11 +1143,6 @@ SILPassPipelinePlan::getPerformancePassPipeline(const SILOptions &Options) {
   P.addUnownedCopyElimination();
 
   P.addOwnershipModelEliminator();
-
-  // Run another iteration of the SSA optimizations to optimize the
-  // devirtualized inline caches and constants propagated into closures
-  // (CapturePropagation).
-  addLowLevelPassPipeline(P);
 
   addLateLoopOptPassPipeline(P);
 
