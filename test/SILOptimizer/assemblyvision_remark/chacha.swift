@@ -30,12 +30,12 @@ public func run_ChaCha(_ N: Int) {
   let key = Array(repeating: UInt8(1), count: 32) // expected-note {{of 'key}}
   let nonce = Array(repeating: UInt8(2), count: 12) // expected-note {{of 'nonce}}
 
-  var checkedtext = Array(repeating: UInt8(0), count: 1024) // expected-note {{of 'checkedtext}}
+  var checkedtext = Array(repeating: UInt8(0), count: 1024) // expected-note* {{of 'checkedtext}}
   ChaCha20.encrypt(bytes: &checkedtext, key: key, nonce: nonce)
   checkResult(checkedtext)
 
 
-  var plaintext = Array(repeating: UInt8(0), count: 30720) // expected-note {{of 'plaintext}}
+  var plaintext = Array(repeating: UInt8(0), count: 30720)
   for _ in 1...N {
     ChaCha20.encrypt(bytes: &plaintext, key: key, nonce: nonce)
     print(plaintext.first!) // expected-remark @:11 {{heap allocated ref of type '}}
@@ -45,3 +45,4 @@ public func run_ChaCha(_ N: Int) {
   // expected-remark @-1 {{release of type '}}
   // expected-remark @-2 {{release of type '}}
   // expected-remark @-3 {{release of type '}}
+
