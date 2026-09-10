@@ -591,7 +591,7 @@ extension UncheckedEnumDataInst : DestructureOperation {
 }
 
 private func optimize(load: LoadInst, _ context: FunctionPassContext) -> Bool {
-  var collectedUses = Uses(context)
+  var collectedUses = OwnedToGuaranteedUses(context)
   defer { collectedUses.deinitialize() }
   if !collectedUses.collectUses(of: load) {
     return false
@@ -669,7 +669,7 @@ private func optimize(load: LoadInst, _ context: FunctionPassContext) -> Bool {
 }
 
 private func optimize(copy: CopyValueInst, _ context: FunctionPassContext) -> Bool {
-  var collectedUses = Uses(context)
+  var collectedUses = OwnedToGuaranteedUses(context)
   defer { collectedUses.deinitialize() }
   if !collectedUses.collectUses(of: copy, allowConsumingUses: copy.fromValue.ownership == .guaranteed) {
     return false
@@ -810,7 +810,10 @@ private func removeDead(copy: CopyValueInst, _ context: FunctionPassContext) -> 
   return true
 }
 
-private struct Uses {
+/// The (forward-extended) uses of an owned value which is about to be converted to a borrow.
+///
+/// Also used by the `unowned-copy-elimination` pass.
+struct OwnedToGuaranteedUses {
   let context: FunctionPassContext
 
   // Operand of all forwarding instructions, which - if possible - are converted from "owned" to "guaranteed"
@@ -1252,7 +1255,7 @@ private func collectInitialMemoryWriteBlocks(of load: LoadInst,
 /// * `forwardedValuesDontOverlapExits`: owned values which are forwarded by consuming instructions, and
 ///   stack locations which the loaded value is stored to.
 private func canSplitLiverange(of load: LoadInst,
-                               collectedUses: Uses,
+                               collectedUses: OwnedToGuaranteedUses,
                                atExitsOf liverange: InstructionRange,
                                _ context: FunctionPassContext
 ) -> Bool {
@@ -1431,7 +1434,7 @@ private func splitBorrowScope(of beginBorrow: BeginBorrowInst,
 
 private extension LoadInst {
   func replaceWithLoadBorrow(within liverange: InstructionRange,
-                             collectedUses: Uses,
+                             collectedUses: OwnedToGuaranteedUses,
                              enclosingBorrow: BeginBorrowValue? = nil
   ) {
     let context = collectedUses.context
@@ -1450,7 +1453,7 @@ private extension LoadInst {
   }
 }
 
-private func remove(copy: CopyValueInst, collectedUses: Uses, liverange: InstructionRange) {
+private func remove(copy: CopyValueInst, collectedUses: OwnedToGuaranteedUses, liverange: InstructionRange) {
   let context = collectedUses.context
   let fromValue = copy.fromValue
 
@@ -1472,10 +1475,10 @@ private func remove(copy: CopyValueInst, collectedUses: Uses, liverange: Instruc
   }
 }
 
-private func createEndBorrows(for beginBorrow: Value,
-                              atEndOf liverange: InstructionRange,
-                              collectedUses: Uses,
-                              enclosingBorrow: BeginBorrowValue? = nil
+func createEndBorrows(for beginBorrow: Value,
+                      atEndOf liverange: InstructionRange,
+                      collectedUses: OwnedToGuaranteedUses,
+                      enclosingBorrow: BeginBorrowValue? = nil
 ) {
   let context = collectedUses.context
 
