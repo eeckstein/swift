@@ -37,7 +37,6 @@ swift_compiler_sources(Optimizer
   ImplicitDestroyChecker.swift
   ForwardChainSinking.swift
   InitializeStaticGlobals.swift
-  InstructionSinking.swift
   KillInvalidDebugValues.swift
   LetPropertyLowering.swift
   LifetimeDependenceDiagnostics.swift
