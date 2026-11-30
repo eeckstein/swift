@@ -5252,3 +5252,39 @@ bb2:
 bb3(%9 : @owned $FakeOptional<Builtin.NativeObject>):
   return %9
 }
+
+// The reborrow in bb3 is enclosed by the owned phi. A new copy at the branch would not enclose it.
+// CHECK-LABEL: sil [ossa] @dont_copy_at_consuming_phi_with_reborrow :
+// CHECK:         copy_value
+// CHECK:         begin_borrow
+// CHECK-NOT:     copy_value
+// CHECK:       } // end sil function 'dont_copy_at_consuming_phi_with_reborrow'
+sil [ossa] @dont_copy_at_consuming_phi_with_reborrow : $@convention(thin) (@in_guaranteed NativeObjectPair) -> () {
+bb0(%0 : $*NativeObjectPair):
+  %1 = load_borrow %0
+  %2 = copy_value %1
+  end_borrow %1
+  %4 = begin_borrow %2
+  cond_br undef, bb1, bb2
+
+bb1:
+  end_borrow %4
+  destroy_value %2
+  br bb4
+
+bb2:
+  br bb3(%2, %4)
+
+bb3(%8 : @owned $NativeObjectPair, %9 : @reborrow $NativeObjectPair):
+  %10 = borrowed %9 from (%8)
+  %11 = struct_extract %10, #NativeObjectPair.obj1
+  %12 = function_ref @guaranteed_user : $@convention(thin) (@guaranteed Builtin.NativeObject) -> ()
+  %13 = apply %12(%11) : $@convention(thin) (@guaranteed Builtin.NativeObject) -> ()
+  end_borrow %10
+  destroy_value %8
+  br bb4
+
+bb4:
+  %r = tuple ()
+  return %r
+}

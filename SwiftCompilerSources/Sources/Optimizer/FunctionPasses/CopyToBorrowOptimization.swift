@@ -768,7 +768,7 @@ struct OwnedToGuaranteedUses {
           assert(use == store.sourceOperand)
           forwardingUses.append(use)
         default:
-          if !allowConsumingUses {
+          if !allowConsumingUses || isEnclosingValueOfOtherPhi(use) {
             return false
           }
           consumingUses.append(use)
@@ -776,6 +776,25 @@ struct OwnedToGuaranteedUses {
       }
     }
     return true
+  }
+
+  /// Returns true if `use` is an incoming operand of an owned phi which is the enclosing value of a
+  /// reborrow or guaranteed phi, e.g.
+  /// ```
+  ///   %1 = copy_value %0
+  ///   %2 = begin_borrow %1
+  ///   br bb1(%1, %2)
+  /// bb1(%3 : @owned $T, %4 : @reborrow $T):
+  ///   %5 = borrowed %4 from (%3)
+  /// ```
+  /// The reborrow's (or guaranteed phi's) incoming value is derived from the original copy and not from
+  /// the new copy which would be inserted at the branch. Therefore, it would not be enclosed by the
+  /// new copy and its lifetime would extend beyond the source value's borrow scope.
+  private func isEnclosingValueOfOtherPhi(_ use: Operand) -> Bool {
+    guard let phi = Phi(using: use) else {
+      return false
+    }
+    return phi.value.uses.contains { $0.instruction is BorrowedFromInst && $0.index != 0 }
   }
 
   func forwardedValuesDontOverlap(exitsOf liverange: InstructionRange) -> Bool {
