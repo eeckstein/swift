@@ -273,9 +273,11 @@ public enum AccessBase : CustomStringConvertible, Hashable {
       // `unconditional_checked_cast`. Two fields of different (e.g. sibling) classes can have the same
       // field index, but are different properties.
       return rea1.varDecl == rea2.varDecl &&
-             rea1.instance.referenceRoot == rea2.instance.referenceRoot
+             rea1.instance.referenceRootLookingThroughValueHints ==
+               rea2.instance.referenceRootLookingThroughValueHints
     case (.tail(let rta1), .tail(let rta2)):
-      return rta1.instance.referenceRoot == rta2.instance.referenceRoot &&
+      return rta1.instance.referenceRootLookingThroughValueHints ==
+               rta2.instance.referenceRootLookingThroughValueHints &&
              rta1.type == rta2.type
     case (.stack(let as1), .stack(let as2)):
       return as1 == as2
@@ -872,6 +874,28 @@ extension Value {
       }
       return value
     }
+  }
+
+  /// Like `referenceRoot`, but also looks through `load_borrow`s which have a value hint.
+  /// A `load_borrow` with a value hint loads the same value as its hint. Therefore the hint's root
+  /// identifies the same object. This is important to identify accesses to the same object, e.g.
+  /// ```
+  ///   %1 = load_borrow %addr
+  ///   %2 = ref_element_addr [immutable] %1, #C.x
+  ///   %3 = load [trivial] %2
+  ///   end_borrow %1
+  ///   ...
+  ///   %4 = load_borrow %addr, value_hint %h    // %h is derived from %1
+  ///   %5 = ref_element_addr [immutable] %4, #C.x
+  ///   %6 = load [trivial] %5                  // redundant with %3
+  /// ```
+  /// Note that this must not be used for reasoning about borrow scopes or lifetimes.
+  public var referenceRootLookingThroughValueHints: Value {
+    var value = referenceRoot
+    while let loadBorrow = value as? LoadBorrowInst, let valueHint = loadBorrow.valueHint {
+      value = valueHint.referenceRoot
+    }
+    return value
   }
 }
 
