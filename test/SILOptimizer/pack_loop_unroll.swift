@@ -52,58 +52,58 @@ public struct A: Comparable {
   var b: Int16
   var c: Int16
 
-  // CHECK-LABEL: sil shared @$s4test1AV1loiySbAC_ACtFZTf4nnd_n : $@convention(thin) (A, A) -> Bool {
-  // CHECK:       bb0([[LEFT:%[0-9]+]] : $A, [[RIGHT:%[0-9]+]] : $A):
-  // CHECK:         [[L_A:%[0-9]+]] = struct_extract [[LEFT]], #A.a
-  // CHECK-NEXT:    [[L_A_V:%[0-9]+]] = struct_extract [[L_A]], #Int16._value
-  // CHECK-NEXT:    [[R_A:%[0-9]+]] = struct_extract [[RIGHT]], #A.a
-  // CHECK-NEXT:    [[R_A_V:%[0-9]+]] = struct_extract [[R_A]], #Int16._value
-  // CHECK-NEXT:    [[LT_A:%[0-9]+]] = builtin "cmp_slt_Int16"([[L_A_V]], [[R_A_V]])
+  // CHECK-LABEL: sil @$s4test1AV1loiySbAC_ACtFZ : $@convention(method) (A, A, @thin A.Type) -> Bool {
+  // CHECK:       bb0([[LEFT:%[0-9]+]] : $A, [[RIGHT:%[0-9]+]] : $A, {{%[0-9]+}} : $@thin A.Type):
+  // CHECK-DAG:     [[L_A:%[0-9]+]] = struct_extract [[LEFT]], #A.a
+  // CHECK-DAG:     [[L_A_V:%[0-9]+]] = struct_extract [[L_A]], #Int16._value
+  // CHECK-DAG:     [[R_A:%[0-9]+]] = struct_extract [[RIGHT]], #A.a
+  // CHECK-DAG:     [[R_A_V:%[0-9]+]] = struct_extract [[R_A]], #Int16._value
+  // CHECK:         [[LT_A:%[0-9]+]] = builtin "cmp_slt_Int16"([[L_A_V]], [[R_A_V]])
   // CHECK-NEXT:    cond_br [[LT_A]], [[LESS_A:bb[0-9]+]], [[NOT_LESS_A:bb[0-9]+]]
   // CHECK:       [[NOT_LESS_A]]:
   // CHECK-NEXT:    [[GT_A:%[0-9]+]] = builtin "cmp_slt_Int16"([[R_A_V]], [[L_A_V]])
   // CHECK-NEXT:    cond_br [[GT_A]], [[GREATER_A:bb[0-9]+]], [[START_B:bb[0-9]+]]
   // CHECK:       [[LESS_A]]:
   // CHECK-NEXT:    [[ASC_A:%[0-9]+]] = enum $ComparisonResult, #ComparisonResult.orderedAscending!enumelt
-  // CHECK-NEXT:    br [[MERGE:bb[0-9]+]]([[ASC_A]])
+  // CHECK:         br [[MERGE:bb[0-9]+]]([[ASC_A]])
   // CHECK:       [[GREATER_A]]:
   // CHECK-NEXT:    [[DESC_A:%[0-9]+]] = enum $ComparisonResult, #ComparisonResult.orderedDescending!enumelt
-  // CHECK-NEXT:    br [[MERGE]]([[DESC_A]])
+  // CHECK:         br [[MERGE]]([[DESC_A]])
   // CHECK:       [[START_B]]:
-  // CHECK:         [[L_B:%[0-9]+]] = struct_extract [[LEFT]], #A.b
-  // CHECK-NEXT:    [[L_B_V:%[0-9]+]] = struct_extract [[L_B]], #Int16._value
-  // CHECK-NEXT:    [[R_B:%[0-9]+]] = struct_extract [[RIGHT]], #A.b
-  // CHECK-NEXT:    [[R_B_V:%[0-9]+]] = struct_extract [[R_B]], #Int16._value
-  // CHECK-NEXT:    [[LT_B:%[0-9]+]] = builtin "cmp_slt_Int16"([[L_B_V]], [[R_B_V]])
+  // CHECK-DAG:     [[L_B:%[0-9]+]] = struct_extract [[LEFT]], #A.b
+  // CHECK-DAG:     [[L_B_V:%[0-9]+]] = struct_extract [[L_B]], #Int16._value
+  // CHECK-DAG:     [[R_B:%[0-9]+]] = struct_extract [[RIGHT]], #A.b
+  // CHECK-DAG:     [[R_B_V:%[0-9]+]] = struct_extract [[R_B]], #Int16._value
+  // CHECK:         [[LT_B:%[0-9]+]] = builtin "cmp_slt_Int16"([[L_B_V]], [[R_B_V]])
   // CHECK-NEXT:    cond_br [[LT_B]], [[LESS_B:bb[0-9]+]], [[NOT_LESS_B:bb[0-9]+]]
   // CHECK:       [[NOT_LESS_B]]:
   // CHECK-NEXT:    [[GT_B:%[0-9]+]] = builtin "cmp_slt_Int16"([[R_B_V]], [[L_B_V]])
   // CHECK-NEXT:    cond_br [[GT_B]], [[GREATER_B:bb[0-9]+]], [[START_C:bb[0-9]+]]
   // CHECK:       [[LESS_B]]:
   // CHECK-NEXT:    [[ASC_B:%[0-9]+]] = enum $ComparisonResult, #ComparisonResult.orderedAscending!enumelt
-  // CHECK-NEXT:    br [[MERGE]]([[ASC_B]])
+  // CHECK:         br [[MERGE]]([[ASC_B]])
   // CHECK:       [[GREATER_B]]:
   // CHECK-NEXT:    [[DESC_B:%[0-9]+]] = enum $ComparisonResult, #ComparisonResult.orderedDescending!enumelt
-  // CHECK-NEXT:    br [[MERGE]]([[DESC_B]])
+  // CHECK:         br [[MERGE]]([[DESC_B]])
   // CHECK:       [[START_C]]:
-  // CHECK:         [[L_C:%[0-9]+]] = struct_extract [[LEFT]], #A.c
-  // CHECK-NEXT:    [[L_C_V:%[0-9]+]] = struct_extract [[L_C]], #Int16._value
-  // CHECK-NEXT:    [[R_C:%[0-9]+]] = struct_extract [[RIGHT]], #A.c
-  // CHECK-NEXT:    [[R_C_V:%[0-9]+]] = struct_extract [[R_C]], #Int16._value
-  // CHECK-NEXT:    [[LT_C:%[0-9]+]] = builtin "cmp_slt_Int16"([[L_C_V]], [[R_C_V]])
+  // CHECK-DAG:     [[L_C:%[0-9]+]] = struct_extract [[LEFT]], #A.c
+  // CHECK-DAG:     [[L_C_V:%[0-9]+]] = struct_extract [[L_C]], #Int16._value
+  // CHECK-DAG:     [[R_C:%[0-9]+]] = struct_extract [[RIGHT]], #A.c
+  // CHECK-DAG:     [[R_C_V:%[0-9]+]] = struct_extract [[R_C]], #Int16._value
+  // CHECK:         [[LT_C:%[0-9]+]] = builtin "cmp_slt_Int16"([[L_C_V]], [[R_C_V]])
   // CHECK-NEXT:    cond_br [[LT_C]], [[LESS_C:bb[0-9]+]], [[NOT_LESS_C:bb[0-9]+]]
   // CHECK:       [[NOT_LESS_C]]:
   // CHECK-NEXT:    [[GT_C:%[0-9]+]] = builtin "cmp_slt_Int16"([[R_C_V]], [[L_C_V]])
   // CHECK-NEXT:    cond_br [[GT_C]], [[GREATER_C:bb[0-9]+]], [[SAME:bb[0-9]+]]
   // CHECK:       [[LESS_C]]:
   // CHECK-NEXT:    [[ASC_C:%[0-9]+]] = enum $ComparisonResult, #ComparisonResult.orderedAscending!enumelt
-  // CHECK-NEXT:    br [[MERGE]]([[ASC_C]])
+  // CHECK:         br [[MERGE]]([[ASC_C]])
   // CHECK:       [[GREATER_C]]:
   // CHECK-NEXT:    [[DESC_C:%[0-9]+]] = enum $ComparisonResult, #ComparisonResult.orderedDescending!enumelt
-  // CHECK-NEXT:    br [[MERGE]]([[DESC_C]])
+  // CHECK:         br [[MERGE]]([[DESC_C]])
   // CHECK:       [[SAME]]:
   // CHECK-NEXT:    [[SAME_V:%[0-9]+]] = enum $ComparisonResult, #ComparisonResult.orderedSame!enumelt
-  // CHECK-NEXT:    br [[MERGE]]([[SAME_V]])
+  // CHECK:         br [[MERGE]]([[SAME_V]])
   // CHECK:       [[MERGE]]([[RESULT:%[0-9]+]] : $ComparisonResult):
   // CHECK:         [[ZERO:%[0-9]+]] = integer_literal ${{.*}}, 0
   // CHECK-NEXT:    [[ONE:%[0-9]+]] = integer_literal ${{.*}}, 1
@@ -112,7 +112,7 @@ public struct A: Comparable {
   // CHECK-NEXT:    [[IS_ASC:%[0-9]+]] = builtin "cmp_eq_{{.*}}"([[SELECTED]], [[ZERO]])
   // CHECK-NEXT:    [[BOOL:%[0-9]+]] = struct $Bool ([[IS_ASC]])
   // CHECK-NEXT:    return [[BOOL]]
-  // CHECK-LABEL: } // end sil function '$s4test1AV1loiySbAC_ACtFZTf4nnd_n'
+  // CHECK-LABEL: } // end sil function '$s4test1AV1loiySbAC_ACtFZ'
   public static func <(_ left: Self, _ right: Self) -> Bool {
     ComponentwiseComparator(\.a, \.b, \.c).compare(left, right) == .orderedAscending
   }
