@@ -972,7 +972,7 @@ private struct Liverange {
   init(load: LoadingInstruction, accessPath: AccessPath, _ context: FunctionPassContext) {
     self.load = load
     self.accessPath = accessPath
-    self.storageDefBlock = accessPath.base.reference?.referenceRoot.parentBlock
+    self.storageDefBlock = accessPath.base.reference?.referenceRootLookingThroughValueHints.parentBlock
     self.context = context
     self.loadAddress = AddressWithAccessPath(load.address)
 

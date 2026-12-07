@@ -864,6 +864,14 @@ static void addClosureSpecializePassPipeline(SILPassPipelinePlan &P) {
 }
 
 static void addLowLevelPassPipeline(SILPassPipelinePlan &P) {
+  P.startPipeline("LowLevelPrepare", true /*isFunctionPassPipeline*/);
+
+  // ClosureSpecialization and the cleanups in the ClosureSpecialize pipeline
+  // can expose new opportunities for redundant load elimination, e.g. loading
+  // a constant array count of an array literal. Forwarding such values before
+  // the last inliner run is important for the inliner's constant tracking.
+  P.addRedundantLoadElimination();
+
   P.startPipeline("LowLevel,Function", true /*isFunctionPassPipeline*/);
 
   // Should be after FunctionSignatureOpts and before the last inliner.
