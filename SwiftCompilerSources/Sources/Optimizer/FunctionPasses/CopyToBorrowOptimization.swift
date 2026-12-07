@@ -1206,6 +1206,10 @@ private func collectInitialMemoryWriteBlocks(of load: LoadInst,
       //   destroy_value %2   // not the final end of the liverange - but still not a write
       //   destroy_value %3
       return false
+    case let destroy as DestroyValueInst where destroy.isDestroyOfLoadKeptAliveByMemory(aliasAnalysis, context):
+      // Such a destroy cannot drop the last reference to an object. Therefore it cannot run a deinit
+      // which writes to the loaded memory.
+      return false
     case is FixLifetimeInst:
       // A `fix_lifetime` doesn't write to memory (alias analysis is conservative for it).
       return false
@@ -1222,6 +1226,79 @@ private func collectInitialMemoryWriteBlocks(of load: LoadInst,
       memoryOverwrittenBlocks.pushIfNotVisited(inst.parentBlock)
     } else {
       worklist.pushSuccessors(of: inst)
+    }
+  }
+}
+
+private extension DestroyValueInst {
+  /// True if this destroys a `load [copy]` whose memory location still holds the loaded reference
+  /// at this destroy. Such a destroy cannot drop the last reference to the object.
+  ///
+  /// This is important for interleaved liveranges of copies loaded from memory which alias analysis
+  /// cannot distinguish, e.g. from an `UnsafeMutablePointer`:
+  /// ```
+  ///   %1 = load [copy] %a
+  ///   %2 = load [copy] %b
+  ///   cond_br %c, bb1, bb2
+  /// bb1:
+  ///   destroy_value %1          // is in the liverange of %2
+  ///   destroy_value %2
+  /// bb2:
+  ///   destroy_value %2          // is in the liverange of %1
+  ///   destroy_value %1
+  /// ```
+  /// Destroys of other such loads within the liverange are handled recursively.
+  /// Note that the recursion cannot run into a cycle: in valid OSSA, a destroy cannot be located in
+  /// the liverange of a load whose destroy is located in its own liverange.
+  func isDestroyOfLoadKeptAliveByMemory(_ aliasAnalysis: AliasAnalysis,
+                                        recursionDepth: Int = 0,
+                                        _ context: FunctionPassContext) -> Bool
+  {
+    guard let load = destroyedValue as? LoadInst,
+          load.loadOwnership == .copy
+    else {
+      return false
+    }
+    // Limit the recursion depth to avoid quadratic complexity.
+    if recursionDepth >= 4 {
+      return false
+    }
+
+    let address = AddressWithAccessPath(load.address)
+    var worklist = InstructionWorklist(context)
+    defer { worklist.deinitialize() }
+
+    worklist.pushPredecessors(of: self, ignoring: load)
+    while let inst = worklist.pop() {
+      if let otherDestroy = inst as? DestroyValueInst,
+         otherDestroy.isDestroyOfLoadKeptAliveByMemory(aliasAnalysis, recursionDepth: recursionDepth + 1, context)
+      {
+        // Cannot write to the memory.
+      } else if inst.mayWriteKeepingReference(toAddress: address, aliasAnalysis) {
+        return false
+      }
+      worklist.pushPredecessors(of: inst, ignoring: load)
+    }
+    return true
+  }
+}
+
+private extension Instruction {
+  /// Like `mayWrite(toAddress:)`, except for instructions which alias analysis treats as writing only
+  /// to prevent moving memory accesses across them. Those cannot change the reference which is
+  /// stored in the memory.
+  func mayWriteKeepingReference(toAddress address: AddressWithAccessPath, _ aliasAnalysis: AliasAnalysis) -> Bool {
+    switch self {
+    case is FixLifetimeInst, is BeginBorrowInst, is LoadBorrowInst, is BeginAccessInst, is EndAccessInst:
+      return false
+    case let endBorrow as EndBorrowInst:
+      // The end of a `store_borrow` scope de-initializes its destination.
+      if endBorrow.borrow is StoreBorrowInst {
+        return mayWrite(toAddress: address, aliasAnalysis)
+      }
+      return false
+    default:
+      return mayWrite(toAddress: address, aliasAnalysis)
     }
   }
 }

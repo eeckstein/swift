@@ -6216,3 +6216,103 @@ bb3(%15 : $Builtin.Int1):
   destroy_value %4
   return %16
 }
+
+// The liverange of the first copy contains destroys of the second copy. Such a destroy cannot
+// release the object, because the memory still holds it.
+// CHECK-LABEL: sil [ossa] @interleaved_load_copies :
+// CHECK-NOT:     load [copy]
+// CHECK-NOT:     copy_value
+// CHECK-NOT:     destroy_value
+// CHECK-LABEL: } // end sil function 'interleaved_load_copies'
+sil [ossa] @interleaved_load_copies : $@convention(thin) (Builtin.RawPointer, Builtin.Word, Builtin.Word, Builtin.Int1) -> () {
+bb0(%0 : $Builtin.RawPointer, %1 : $Builtin.Word, %2 : $Builtin.Word, %3 : $Builtin.Int1):
+  %4 = pointer_to_address %0 to [strict] $*CWithInt
+  %5 = index_addr %4, %1
+  %6 = load [copy] %5
+  %7 = index_addr %4, %2
+  %8 = load [copy] %7
+  cond_br %3, bb1, bb2
+
+bb1:
+  %10 = begin_borrow %6
+  %11 = ref_element_addr %10, #CWithInt.i
+  %12 = load [trivial] %11
+  end_borrow %10
+  %15 = begin_borrow %8
+  %16 = ref_element_addr %15, #CWithInt.i
+  %17 = load [trivial] %16
+  end_borrow %15
+  destroy_value %8
+  destroy_value %6
+  br bb3
+
+bb2:
+  destroy_value %8
+  destroy_value %6
+  br bb3
+
+bb3:
+  %23 = tuple ()
+  return %23
+}
+
+// The destroy of the second copy is only kept alive by memory if the destroys within its own
+// liverange (of a third copy) are kept alive by memory, too.
+// CHECK-LABEL: sil [ossa] @interleaved_load_copies_nested :
+// CHECK-NOT:     load [copy]
+// CHECK-NOT:     copy_value
+// CHECK-NOT:     destroy_value
+// CHECK-LABEL: } // end sil function 'interleaved_load_copies_nested'
+sil [ossa] @interleaved_load_copies_nested : $@convention(thin) (Builtin.RawPointer, Builtin.Word, Builtin.Word, Builtin.Word, Builtin.Int1) -> () {
+bb0(%0 : $Builtin.RawPointer, %1 : $Builtin.Word, %2 : $Builtin.Word, %w : $Builtin.Word, %3 : $Builtin.Int1):
+  %4 = pointer_to_address %0 to [strict] $*CWithInt
+  %5 = index_addr %4, %1
+  %6 = load [copy] %5
+  %7 = index_addr %4, %2
+  %8 = load [copy] %7
+  %9 = index_addr %4, %w
+  %c = load [copy] %9
+  destroy_value %c
+  cond_br %3, bb1, bb2
+
+bb1:
+  %10 = begin_borrow %6
+  %11 = ref_element_addr %10, #CWithInt.i
+  %12 = load [trivial] %11
+  end_borrow %10
+  destroy_value %8
+  destroy_value %6
+  br bb3
+
+bb2:
+  destroy_value %8
+  destroy_value %6
+  br bb3
+
+bb3:
+  %23 = tuple ()
+  return %23
+}
+
+// The memory of the other copy is overwritten within its liverange. Therefore its destroy
+// may release the object.
+// CHECK-LABEL: sil [ossa] @interleaved_load_copies_memory_written :
+// CHECK:         load [copy]
+// CHECK-LABEL: } // end sil function 'interleaved_load_copies_memory_written'
+sil [ossa] @interleaved_load_copies_memory_written : $@convention(thin) (Builtin.RawPointer, Builtin.Word, Builtin.Word, @owned CWithInt) -> () {
+bb0(%0 : $Builtin.RawPointer, %1 : $Builtin.Word, %2 : $Builtin.Word, %3 : @owned $CWithInt):
+  %4 = pointer_to_address %0 to [strict] $*CWithInt
+  %5 = index_addr %4, %1
+  %6 = load [copy] %5
+  %7 = index_addr %4, %2
+  %8 = load [copy] %7
+  store %3 to [assign] %5
+  destroy_value %6
+  %15 = begin_borrow %8
+  %16 = ref_element_addr %15, #CWithInt.i
+  %17 = load [trivial] %16
+  end_borrow %15
+  destroy_value %8
+  %23 = tuple ()
+  return %23
+}
