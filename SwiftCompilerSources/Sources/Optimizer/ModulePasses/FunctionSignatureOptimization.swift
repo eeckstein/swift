@@ -194,7 +194,11 @@ private func getSpecializationKind(for argument: FunctionArgument,
       return .ownedToGuaranteed
     }
   case .directGuaranteed:
-    if argument.isCopiedAtFunctionEntry(context) {
+    // A non-escaping closure cannot be moved into the callee, because its lifetime - e.g. the
+    // stack allocation of a `partial_apply [on_stack]` - must end in the caller.
+    if !argument.type.isNoEscapeFunction,
+       argument.isCopiedAtFunctionEntry(context)
+    {
       return .guaranteedToOwned
     }
     // TODO: should we also explode partially dead trivial structs?

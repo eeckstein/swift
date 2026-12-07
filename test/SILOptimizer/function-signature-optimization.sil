@@ -2036,3 +2036,35 @@ bb0(%0 : @guaranteed $Builtin.ImplicitActor, %1 : @guaranteed $AnyObject):
   %3 = apply %2(%0, %1) : $@convention(thin) @caller_isolated @async (@sil_isolated @sil_implicit_leading_param @guaranteed Builtin.ImplicitActor, @guaranteed AnyObject) -> ()
   return %3
 }
+
+// A non-escaping closure argument must not be converted from guaranteed to owned: the lifetime of a
+// `partial_apply [on_stack]` must end in the caller.
+// CHECK-LABEL: sil [ossa] @guaranteed_noescape_closure_arg :
+// CHECK-NOT:   signature_optimized_thunk
+// CHECK:       } // end sil function 'guaranteed_noescape_closure_arg'
+sil [ossa] @guaranteed_noescape_closure_arg : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> ()) -> () {
+bb0(%0 : @guaranteed $@noescape @callee_guaranteed () -> ()):
+  %1 = copy_value %0
+  %2 = apply undef(%1) : $@convention(thin) (@owned @noescape @callee_guaranteed () -> ()) -> ()
+  %3 = tuple ()
+  return %3
+}
+
+// CHECK-LABEL: sil [ossa] @call_guaranteed_noescape_closure_arg :
+// CHECK:         [[C:%.*]] = partial_apply [callee_guaranteed] [on_stack]
+// CHECK:         [[F:%.*]] = function_ref @guaranteed_noescape_closure_arg :
+// CHECK:         apply [[F]]([[C]])
+// CHECK:         destroy_value [[C]]
+// CHECK:       } // end sil function 'call_guaranteed_noescape_closure_arg'
+sil [ossa] @call_guaranteed_noescape_closure_arg : $@convention(thin) (@guaranteed AnyObject) -> () {
+bb0(%0 : @guaranteed $AnyObject):
+  %1 = function_ref @closure_with_object : $@convention(thin) (@guaranteed AnyObject) -> ()
+  %2 = partial_apply [callee_guaranteed] [on_stack] %1(%0) : $@convention(thin) (@guaranteed AnyObject) -> ()
+  %3 = function_ref @guaranteed_noescape_closure_arg : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> ()) -> ()
+  %4 = apply %3(%2) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> ()) -> ()
+  destroy_value %2
+  %r = tuple ()
+  return %r
+}
+
+sil @closure_with_object : $@convention(thin) (@guaranteed AnyObject) -> ()
