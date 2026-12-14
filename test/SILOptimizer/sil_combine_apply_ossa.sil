@@ -1326,15 +1326,18 @@ struct NoncopyableCapture : ~Copyable {
 
 sil @noncopyableAddressThunk : $@convention(thin) (Int, @in NoncopyableCapture) -> @out Int
 
-// The new apply would consume the closure while the convert_function still
-// consumes it for the destroy_value.
+// The convert_function only changes the representation of the function type and the
+// convert_escape_to_noescape is looked through. Therefore the closure can be combined with the
+// apply, which then consumes the captured argument directly.
 //
 // CHECK-LABEL: sil [ossa] @test_convert_function_with_other_uses :
-// CHECK:         [[PA:%.*]] = partial_apply [called_once]
-// CHECK:         [[CONVERTED:%.*]] = convert_function [[PA]]
-// CHECK:         [[NOESCAPE:%.*]] = convert_escape_to_noescape [[CONVERTED]]
-// CHECK:         destroy_value [dead_end] [[NOESCAPE]]
-// CHECK:         apply [[NOESCAPE]]
+// CHECK:         [[FN:%.*]] = function_ref @exactlyOnceThunk
+// CHECK-NOT:     partial_apply
+// CHECK:       bb1:
+// CHECK-NEXT:    destroy_value [dead_end] %1
+// CHECK-NEXT:    unreachable
+// CHECK:       bb2:
+// CHECK-NEXT:    apply [[FN]](%0, %2, %1)
 // CHECK:       } // end sil function 'test_convert_function_with_other_uses'
 sil [ossa] @test_convert_function_with_other_uses : $@convention(thin) (@owned @noescape @once @callee_owned (Int) -> Int, Int, Builtin.Int1) -> @out Int {
 bb0(%0 : $*Int, %1 : @owned $@noescape @once @callee_owned (Int) -> Int, %2 : $Int, %3 : $Builtin.Int1):
@@ -1355,11 +1358,13 @@ bb2:
 }
 
 // CHECK-LABEL: sil [ossa] @test_at_most_once_convert_function_with_other_uses :
-// CHECK:         [[PA:%.*]] = partial_apply [called_at_most_once]
-// CHECK:         [[CONVERTED:%.*]] = convert_function [[PA]]
-// CHECK:         [[NOESCAPE:%.*]] = convert_escape_to_noescape [[CONVERTED]]
-// CHECK:         destroy_value [dead_end] [[NOESCAPE]]
-// CHECK:         apply [[NOESCAPE]]
+// CHECK:         [[FN:%.*]] = function_ref @atMostOnceThunk
+// CHECK-NOT:     partial_apply
+// CHECK:       bb1:
+// CHECK-NEXT:    destroy_value [dead_end] %1
+// CHECK-NEXT:    unreachable
+// CHECK:       bb2:
+// CHECK-NEXT:    apply [[FN]](%0, %2, %1)
 // CHECK:       } // end sil function 'test_at_most_once_convert_function_with_other_uses'
 sil [ossa] @test_at_most_once_convert_function_with_other_uses : $@convention(thin) (@owned @noescape @callable(once) @callee_owned (Int) -> Int, Int, Builtin.Int1) -> @out Int {
 bb0(%0 : $*Int, %1 : @owned $@noescape @callable(once) @callee_owned (Int) -> Int, %2 : $Int, %3 : $Builtin.Int1):
@@ -1465,7 +1470,7 @@ bb0(%0 : $*Int, %1 : $*NoncopyableCapture, %2 : $Int, %3 : @guaranteed $Builtin.
 // CHECK:         [[FN:%.*]] = function_ref @plainThunk
 // CHECK-NOT:     partial_apply
 // CHECK:       bb1:
-// CHECK-NEXT:    destroy_value %1
+// CHECK-NEXT:    destroy_value [dead_end] %1
 // CHECK-NEXT:    unreachable
 // CHECK:       bb2:
 // CHECK-NEXT:    apply [[FN]](%0, %2, %1)
