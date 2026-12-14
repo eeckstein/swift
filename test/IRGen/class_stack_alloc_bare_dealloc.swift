@@ -40,8 +40,8 @@ struct Iter<C: Collection>: IteratorProtocol {
 // SIL-LABEL: sil @$s4test3runySSSayypGF :
 // SIL:         [[A:%[0-9]+]] = alloc_ref [bare] [stack] $Ref<Array<Any>>
 // SIL:       bb{{[0-9]+}}([[P:%[0-9]+]] : $Iter<Array<Any>>):
-// SIL:         [[E:%[0-9]+]] = struct_extract [[P]], #Iter._elements
-// SIL:         begin_dealloc_ref [[E]] of [[A]]
+// SIL:         struct_extract [[P]], #Iter._elements
+// SIL:         begin_dealloc_ref {{%[0-9]+}} of [[A]]
 // SIL:       } // end sil function '$s4test3runySSSayypGF'
 
 // IR-LABEL: define {{.*}} @"$s4test3runySSSayypGF"

@@ -37,6 +37,27 @@ bb0:
   return %7 : $()
 }
 
+// Borrow scopes in OSSA don't use the object header.
+//
+// CHECK-LABEL: sil [ossa] @test_alloc_ref_ossa :
+// CHECK:         alloc_ref [bare] [stack] $C
+// CHECK:       } // end sil function 'test_alloc_ref_ossa'
+sil [ossa] @test_alloc_ref_ossa : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_ref [stack] $C
+  %1 = begin_borrow %0 : $C
+  %2 = ref_element_addr %1 : $C, #C.a
+  end_borrow %1 : $C
+  %4 = begin_dealloc_ref %0 : $C of %0 : $C
+  %5 = begin_borrow %4 : $C
+  %6 = ref_tail_addr %5 : $C, $Int
+  end_borrow %5 : $C
+  dealloc_ref %4 : $C
+  dealloc_stack_ref %0 : $C
+  %7 = tuple ()
+  return %7 : $()
+}
+
 // CHECK-LABEL: sil @test_global_value :
 // CHECK:         global_value [bare] @g
 // CHECK:       } // end sil function 'test_global_value'
