@@ -69,7 +69,7 @@ private struct IsBareObjectWalker : ValueDefUseWalker, ValueUseDefWalker {
     switch operand.instruction {
     // White-list all instructions which don't use the object header.
     case is RefElementAddrInst, is RefTailAddrInst,
-         is DeallocStackRefInst,
+         is DeallocStackRefInst, is EndBorrowInst,
          is DebugValueInst, is FixLifetimeInst:
       return .continueWalk
     case let deallocRef as DeallocRefInst:
