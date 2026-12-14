@@ -484,6 +484,27 @@ bb0(%0 : @owned $C):
   return %3
 }
 
+// The copy is destroyed before the owned value. Removing the copy would shorten the owned
+// value's lifetime, which moves its deinit across a deinit barrier.
+//
+// CHECK-LABEL: sil [ossa] @no_copy_of_borrow_destroyed_before_owned_value :
+// CHECK:         copy_value
+// CHECK:         apply undef()
+// CHECK-NEXT:    destroy_value %0
+// CHECK:       } // end sil function 'no_copy_of_borrow_destroyed_before_owned_value'
+sil [ossa] @no_copy_of_borrow_destroyed_before_owned_value : $@convention(thin) (@owned C) -> () {
+bb0(%0 : @owned $C):
+  %1 = begin_borrow %0
+  %2 = copy_value %1
+  %3 = upcast %2 to $B
+  end_borrow %1
+  destroy_value %3
+  %6 = apply undef() : $@convention(thin) () -> ()
+  destroy_value %0
+  %r = tuple ()
+  return %r
+}
+
 // The copy is the last use of the owned value, but the owned value is not destroyed
 // immediately after the copy.
 //
