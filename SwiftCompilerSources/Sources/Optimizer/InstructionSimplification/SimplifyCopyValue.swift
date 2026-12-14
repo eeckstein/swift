@@ -59,6 +59,9 @@ extension CopyValueInst : OnoneSimplifiable, SILCombineSimplifiable {
 ///   * The `destroy_value` of the owned value must be in the same basic block as the `copy_value`
 ///   * There are no uses of the copy or its forwarding instructions before the last use of the
 ///     owned value
+///   * The lifetime of the copy (or its forwarding instructions) doesn't end before the
+///     `destroy_value` of the owned value. Otherwise the owned value's lifetime would be shortened,
+///     which can move its deinit across a deinit barrier.
 ///
 private func tryRemoveCopyOfOwnedValue(copy: CopyValueInst, _ context: SimplifyContext) -> Bool {
   let block = copy.parentBlock
@@ -82,7 +85,8 @@ private func tryRemoveCopyOfOwnedValue(copy: CopyValueInst, _ context: SimplifyC
         //   destroy_value %1
         lastUse != copy || copy.isImmediatelyFollowed(by: destroy),
         let boundary = lastUse.next,
-        checkForwardingChain(from: copy, outsideLiverangeEndingAt: boundary)
+        checkForwardingChain(from: copy, outsideLiverangeEndingAt: boundary),
+        !lifetimeOfForwardingChain(startingAt: copy, endsBefore: destroy)
   else {
     return false
   }
@@ -254,6 +258,27 @@ private func checkForwardingChain(from value: Value, outsideLiverangeEndingAt bo
     }
   }
   return true
+}
+
+/// Returns true if the lifetime of `value` or of a forwarding instruction in its forwarding chain
+/// ends before `destroy` in the same block.
+private func lifetimeOfForwardingChain(startingAt value: Value, endsBefore destroy: Instruction) -> Bool {
+  for use in value.uses.ignoreDebugUses {
+    let user = use.instruction
+    if let fwdInst = user as? (SingleValueInstruction & ForwardingInstruction),
+       fwdInst.forwardedOperands.contains(where: { $0 == use })
+    {
+      if lifetimeOfForwardingChain(startingAt: fwdInst, endsBefore: destroy) {
+        return true
+      }
+    } else if use.endsLifetime,
+              user.parentBlock == destroy.parentBlock,
+              user.strictlyDominatesInBlock(destroy)
+    {
+      return true
+    }
+  }
+  return false
 }
 
 /// Moves every forwarding instruction in the chain starting at `copy` to just
