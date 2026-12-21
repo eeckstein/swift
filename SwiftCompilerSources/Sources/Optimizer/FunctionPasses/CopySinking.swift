@@ -37,6 +37,35 @@ import SIL
 ///     // uses of %4
 /// ```
 ///
+///    The copies can be copies of different values. If those are owned values, they are borrowed
+///    in the predecessors and the phi becomes a re-borrow. This requires that the owned values
+///    dominate the phi's block and are still alive at the begin of that block:
+///
+/// ```
+///   bb1:
+///     %1 = copy_value %0               // %0 and %5 are owned
+///     br bb3(%1)
+///   bb2:
+///     %2 = copy_value %5
+///     br bb3(%2)
+///   bb3(%3 : @owned):
+///     // uses of %3
+/// ```
+/// ->
+/// ```
+///   bb1:
+///     %1 = begin_borrow %0
+///     br bb3(%1)
+///   bb2:
+///     %2 = begin_borrow %5
+///     br bb3(%2)
+///   bb3(%3 : @reborrow):
+///     %6 = borrowed %3 from (%0, %5)
+///     %4 = copy_value %6
+///     end_borrow %6
+///     // uses of %4
+/// ```
+///
 /// 2. Sinks copies of a phi over that phi:
 ///
 /// ```
@@ -179,7 +208,8 @@ import SIL
 ///
 /// The optimization can be done if:
 /// * The `copy_value` or `load [copy]` has a single use.
-/// * The source operand has guaranteed ownership. In case 2 the source is a phi of the same block
+/// * The source operand has guaranteed ownership (or owned ownership in case 1, see above).
+///   In case 2 the source is a phi of the same block
 ///   which the copies are copies of - it can have any ownership, because the new copy is inserted
 ///   at the begin of the block where that phi is definitely available.
 /// * The borrow scope can be extended or is already valid across the control flow.
@@ -377,30 +407,82 @@ private func trySinkCopiesOverPhi(phi: Phi, _ context: FunctionPassContext) -> B
     return false
   }
 
+  // Either all sources are guaranteed or all are owned. Mixing would require to borrow the
+  // guaranteed sources, too.
+  guard let firstCopy = phi.incomingOperands.first?.value as? CopyValueInst else {
+    return false
+  }
+  let sourceOwnership = firstCopy.fromValue.ownership
+
   for incomingOp in phi.incomingOperands {
     guard let copy = incomingOp.value as? CopyValueInst,
           copy.uses.isSingleUse,
-          copy.fromValue.ownership == .guaranteed,
-          sourceIsAlive(of: copy, until: incomingOp.instruction, context)
+          copy.fromValue.ownership == sourceOwnership
     else {
+      return false
+    }
+    switch sourceOwnership {
+    case .guaranteed:
+      guard sourceIsAlive(of: copy, until: incomingOp.instruction, context) else {
+        return false
+      }
+    case .owned:
+      guard ownedSourceIsAlive(copy.fromValue, atBeginOf: phi.value.parentBlock, context) else {
+        return false
+      }
+    case .none, .unowned:
       return false
     }
   }
 
   for incomingOp in phi.incomingOperands {
     let copy = incomingOp.value as! CopyValueInst
-    copy.replace(with: copy.fromValue, context)
+    if sourceOwnership == .owned {
+      // An owned value cannot be passed to a guaranteed phi. Borrow it instead, which makes
+      // the phi a re-borrow.
+      let borrow = Builder(before: copy, context).createBeginBorrow(of: copy.fromValue)
+      copy.replace(with: borrow, context)
+    } else {
+      copy.replace(with: copy.fromValue, context)
+    }
   }
 
   phi.value.set(ownership: .guaranteed, context)
+  if sourceOwnership == .owned {
+    phi.value.set(reborrow: true, context)
+  }
   // Create the `borrowed` instruction right away, because subsequent transformations in this pass need
   // to compute the borrow introducers of the new copy's source.
   updateBorrowedFrom(for: CollectionOfOne(phi), context)
   let borrowedFrom = phi.borrowedFrom!
   let newCopy = Builder(after: borrowedFrom, context).createCopyValue(operand: borrowedFrom)
   borrowedFrom.uses.ignore(user: newCopy).replaceAll(with: newCopy, context)
+  if sourceOwnership == .owned {
+    // The borrow scope only needs to cover the new copy. CopyToBorrowOptimization can remove
+    // the copy by extending the borrow scope.
+    Builder(after: newCopy, context).createEndBorrow(of: borrowedFrom)
+  }
 
   return true
+}
+
+/// Returns true if the owned `source` - a source of a copy which is passed to a phi in `phiBlock` -
+/// can be the enclosing value of the re-borrow phi which replaces the copies, i.e. `source` is
+/// available and still alive at the begin of `phiBlock`, coming from all predecessors.
+private func ownedSourceIsAlive(_ source: Value, atBeginOf phiBlock: BasicBlock,
+                                _ context: FunctionPassContext) -> Bool
+{
+  let sourceBlock = source.parentBlock
+  guard sourceBlock != phiBlock,
+        sourceBlock.dominates(phiBlock, context.dominatorTree)
+  else {
+    return false
+  }
+  var liveRange = InstructionRange(for: source, context)
+  defer { liveRange.deinitialize() }
+  liveRange.insert(phiBlock.instructions.first!)
+
+  return liveRange.isFullyContainedIn(scopeOf: source, context)
 }
 
 @discardableResult
