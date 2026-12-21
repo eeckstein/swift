@@ -5504,6 +5504,25 @@ bb0(%0 : $Int):
   return %9
 }
 
+// The pattern of an inlined `deinit`, which ends the lifetime of `self`.
+// CHECK-LABEL: sil [ossa] @raw_layout_end_lifetime :
+// CHECK-NOT:     alloc_stack
+// CHECK-NOT:     end_lifetime
+// CHECK-LABEL: } // end sil function 'raw_layout_end_lifetime'
+sil [ossa] @raw_layout_end_lifetime : $@convention(thin) (Int) -> () {
+bb0(%0 : $Int):
+  %1 = alloc_stack [lexical] $RawLayoutStruct
+  %2 = builtin "prepareInitialization"(%1) : $()
+  %3 = builtin "addressOfRawLayout"<RawLayoutStruct>(%1) : $Builtin.RawPointer
+  %4 = pointer_to_address %3 to [strict] $*Int
+  store %0 to [trivial] %4
+  %6 = drop_deinit %1
+  end_lifetime %1
+  dealloc_stack %1
+  %9 = tuple ()
+  return %9
+}
+
 // CHECK-LABEL: sil [ossa] @raw_layout_debug_value :
 // CHECK:       bb0(
 // CHECK-NEXT:    debug_value undef : $*RawLayoutStruct, var, name "r", expr op_deref

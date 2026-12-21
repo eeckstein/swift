@@ -426,6 +426,14 @@ private struct UseCollector : AddressDefUseWalker {
       objectLiverange.insert(deallocStack.parentBlock)
       return .continueWalk
 
+    case is EndLifetimeInst:
+      // E.g. the end of an inlined `deinit` of a non-copyable value:
+      //   %1 = drop_deinit %0
+      //   ...
+      //   end_lifetime %0
+      // It doesn't access memory and is erased together with the allocation.
+      return .continueWalk
+
     case let injectEnum as InjectEnumAddrInst:
       let f = injectEnum.parentFunction
       if let payloadType = injectEnum.enum.type.getEnumCasePayload(of: injectEnum.element, in: f) {
