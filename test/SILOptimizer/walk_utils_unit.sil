@@ -1199,3 +1199,46 @@ bb4(%9 : $S):
   %r = tuple ()
   return %r
 }
+
+//===----------------------------------------------------------------------===//
+//                            borrowed-from
+//===----------------------------------------------------------------------===//
+
+// The def-use walk reaches the uses of the `borrowed` instruction via the re-borrow phi. The use of
+// %0 as an enclosing value of the `borrowed` instruction is not a leaf-use.
+// CHECK-LABEL: begin running test 1 of 2 on value_walkers_borrowed_from: value_def_use_walker with: %0
+// CHECK-NEXT:  Def-use walk with path "": %0 = argument of bb0 : $C
+// CHECK-NEXT:  leafUse "": operand #0 of   destroy_value %0 : $C
+// CHECK-NEXT:  leafUse "": operand #0 of   end_borrow %8 : $C
+// CHECK-NEXT:  leafUse "": operand #0 of   fix_lifetime %8 : $C
+// CHECK-NEXT:  end running test 1 of 2 on value_walkers_borrowed_from: value_def_use_walker with: %0
+//
+// The use-def walk goes through the `borrowed` instruction to the incoming values of the phi.
+// CHECK-LABEL: begin running test 2 of 2 on value_walkers_borrowed_from: value_use_def_walker with: %8
+// CHECK-NEXT:  Use-def walk with path "":   %8 = borrowed %7 : $C from (%0 : $C, %1 : $C)
+// CHECK-NEXT:  rootDef "": %1 = argument of bb0 : $C
+// CHECK-NEXT:  rootDef "": %0 = argument of bb0 : $C
+// CHECK-NEXT:  end running test 2 of 2 on value_walkers_borrowed_from: value_use_def_walker with: %8
+sil [ossa] @value_walkers_borrowed_from : $@convention(thin) (@owned C, @owned C) -> () {
+bb0(%0 : @owned $C, %1 : @owned $C):
+  specify_test "value_def_use_walker %0"
+  specify_test "value_use_def_walker %8"
+  cond_br undef, bb1, bb2
+
+bb1:
+  %3 = begin_borrow %0
+  br bb3(%3)
+
+bb2:
+  %5 = begin_borrow %1
+  br bb3(%5)
+
+bb3(%7 : @reborrow $C):
+  %8 = borrowed %7 from (%0, %1)
+  fix_lifetime %8
+  end_borrow %8
+  destroy_value %0
+  destroy_value %1
+  %r = tuple ()
+  return %r
+}

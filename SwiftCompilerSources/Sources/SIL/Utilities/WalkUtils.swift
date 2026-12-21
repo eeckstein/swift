@@ -403,6 +403,13 @@ extension ValueDefUseWalker {
       } else {
         return unmatchedPath(value: operand, path: path)
       }
+    case let bfi as BorrowedFromInst:
+      if operand.index == 0 {
+        return walkDownUses(ofValue: bfi, path: path)
+      }
+      // An enclosing value is not forwarded to the result. Only the borrowed phi is - which is
+      // reached by walking through the incoming values of the phi.
+      return .continueWalk
     case let br as BranchInst:
       let val = br.getArgument(for: operand)
       if let path = walkDownCache.needWalk(for: val, path: path) {
@@ -767,7 +774,8 @@ extension ValueUseDefWalker {
     case is BeginBorrowInst, is CopyValueInst, is MoveValueInst,
          is UpcastInst, is EndCOWMutationInst, is EndInitLetRefInst,
          is BeginDeallocRefInst, is MarkDependenceInst, is UncheckedOwnershipConversionInst,
-         is RefToBridgeObjectInst, is BridgeObjectToRefInst, is MarkUnresolvedNonCopyableValueInst:
+         is RefToBridgeObjectInst, is BridgeObjectToRefInst, is MarkUnresolvedNonCopyableValueInst,
+         is BorrowedFromInst:
       return walkUp(value: (def as! Instruction).operands[0].value, path: path)
     case let urc as UncheckedRefCastInst:
       if urc.type.isClassExistential || urc.fromInstance.type.isClassExistential {

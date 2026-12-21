@@ -1440,3 +1440,32 @@ bb0(%0 : @guaranteed $C):
   %r = tuple ()
   return %r
 }
+
+// The objects are only accessed through a re-borrow phi.
+// CHECK-LABEL: sil [ossa] @promote_with_reborrow_phi :
+// CHECK:         alloc_ref [stack] $XX
+// CHECK:         alloc_ref [stack] $XX
+// CHECK:       } // end sil function 'promote_with_reborrow_phi'
+sil [ossa] @promote_with_reborrow_phi : $@convention(thin) (Builtin.Int1) -> Int32 {
+bb0(%0 : $Builtin.Int1):
+  %1 = alloc_ref $XX
+  %2 = alloc_ref $XX
+  cond_br %0, bb1, bb2
+
+bb1:
+  %3 = begin_borrow %1 : $XX
+  br bb3(%3 : $XX)
+
+bb2:
+  %4 = begin_borrow %2 : $XX
+  br bb3(%4 : $XX)
+
+bb3(%5 : @reborrow $XX):
+  %6 = borrowed %5 : $XX from (%1 : $XX, %2 : $XX)
+  %7 = ref_element_addr %6 : $XX, #XX.x
+  %8 = load [trivial] %7 : $*Int32
+  end_borrow %6 : $XX
+  destroy_value %1 : $XX
+  destroy_value %2 : $XX
+  return %8 : $Int32
+}
