@@ -306,12 +306,38 @@ bb1(%6 : @reborrow $Box):
   return %r
 }
 
-// A reborrow is not supported as borrow introducer.
+// The scope of a reborrow is extended if its enclosing values are alive.
+// CHECK-LABEL: sil [ossa] @extend_reborrow :
+// CHECK:         [[B:%[0-9]+]] = borrowed
+// CHECK:         apply
+// CHECK-NEXT:    tuple ()
+// CHECK-NEXT:    end_borrow [[B]]
+// CHECK-NEXT:    destroy_value
+// CHECK-NEXT:    destroy_value %0
+// CHECK:       } // end sil function 'extend_reborrow'
+sil [ossa] @extend_reborrow : $@convention(thin) (@owned C) -> () {
+bb0(%0 : @owned $C):
+  specify_test "extend_borrow_scope %3 %5 true"
+  %1 = begin_borrow %0
+  br bb1(%1 : $C)
+
+bb1(%2 : @reborrow $C):
+  %3 = borrowed %2 : $C from (%0 : $C)
+  %4 = function_ref @make_c : $@convention(thin) (@guaranteed C) -> @owned C
+  %5 = apply %4(%3) : $@convention(thin) (@guaranteed C) -> @owned C
+  end_borrow %3
+  %r = tuple ()
+  destroy_value %5
+  destroy_value %0
+  return %r
+}
+
+// The enclosing value of the reborrow is destroyed within the range.
 // CHECK-LABEL: sil [ossa] @dont_extend_reborrow :
 // CHECK:         [[B:%[0-9]+]] = borrowed
 // CHECK:         apply
 // CHECK-NEXT:    end_borrow [[B]]
-// CHECK-NEXT:    destroy_value
+// CHECK-NEXT:    destroy_value %0
 // CHECK:       } // end sil function 'dont_extend_reborrow'
 sil [ossa] @dont_extend_reborrow : $@convention(thin) (@owned C) -> () {
 bb0(%0 : @owned $C):
@@ -324,8 +350,8 @@ bb1(%2 : @reborrow $C):
   %4 = function_ref @make_c : $@convention(thin) (@guaranteed C) -> @owned C
   %5 = apply %4(%3) : $@convention(thin) (@guaranteed C) -> @owned C
   end_borrow %3
-  destroy_value %5
   destroy_value %0
+  destroy_value %5
   %r = tuple ()
   return %r
 }

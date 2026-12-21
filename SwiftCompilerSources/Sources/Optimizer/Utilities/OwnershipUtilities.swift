@@ -168,12 +168,26 @@ private struct BorrowScopeExtension {
     // ```
     var enclosingBorrow: BeginBorrowValue? = nil
 
+    // The value of the new `end_borrow`s.
+    var scope = beginBorrow.value
+
     switch beginBorrow {
     case .beginBorrow(let bbi):
-      guard let ips = getInsertionPoints(for: bbi, endBorrowsToMove, rangeEndInstructions, context) else {
+      guard let ips = getInsertionPoints(enclosedBy: CollectionOfOne(bbi.borrowedValue), endBorrowsToMove,
+                                         rangeEndInstructions, context) else {
         return false
       }
       insertionPoints = ips
+
+    case .reborrow(let phi):
+      // The scope of a re-borrow is enclosed by the lifetimes of its enclosing values.
+      guard let borrowedFrom = phi.borrowedFrom,
+            let ips = getInsertionPoints(enclosedBy: borrowedFrom.enclosingValues, endBorrowsToMove,
+                                         rangeEndInstructions, context) else {
+        return false
+      }
+      insertionPoints = ips
+      scope = borrowedFrom
 
     case .loadBorrow(let loadBorrow):
       enclosingBorrow = loadBorrow.address.beginBorrowOfAddress
@@ -194,7 +208,7 @@ private struct BorrowScopeExtension {
     }
 
     endBorrowsToErase.append(contentsOf: endBorrowsToMove)
-    newEndBorrows.append(contentsOf: insertionPoints.map { ($0, beginBorrow.value, enclosingBorrow) })
+    newEndBorrows.append(contentsOf: insertionPoints.map { ($0, scope, enclosingBorrow) })
     return true
   }
 
@@ -233,7 +247,9 @@ private func getEndBorrows(of beginBorrow: BeginBorrowValue,
   return endBorrowsToMove
 }
 
-private func getInsertionPoints(for beginBorrow: BeginBorrowInst,
+/// Returns the new positions of the `endBorrowsToMove`, i.e. the ends and exits of the range, if all
+/// `enclosingValues` - which must be owned - are alive until there.
+private func getInsertionPoints(enclosedBy enclosingValues: some Sequence<Value>,
                                 _ endBorrowsToMove: Stack<Instruction>,
                                 _ rangeEndInstructions: InstructionSet,
                                 _ context: FunctionPassContext) -> Stack<Instruction>?
@@ -242,13 +258,14 @@ private func getInsertionPoints(for beginBorrow: BeginBorrowInst,
   defer { worklist.deinitialize() }
   worklist.pushIfNotVisited(contentsOf: endBorrowsToMove.map { $0.next! })
 
-  let enclosingValue = beginBorrow.borrowedValue
-  guard enclosingValue.ownership == .owned else {
-    return nil
-  }
   var enclosingScopeEnds = InstructionSet(context)
   defer { enclosingScopeEnds.deinitialize() }
-  enclosingScopeEnds.insert(contentsOf: enclosingValue.uses.endingLifetime.users)
+  for enclosingValue in enclosingValues {
+    guard enclosingValue.ownership == .owned else {
+      return nil
+    }
+    enclosingScopeEnds.insert(contentsOf: enclosingValue.uses.endingLifetime.users)
+  }
 
   var insertionPoints = Stack<Instruction>(context)
 
