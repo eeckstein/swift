@@ -879,3 +879,91 @@ bb3(%7 : @owned $Optional<C>):
   %9 = tuple ()
   return %9 : $()
 }
+
+// Debug uses of the phi don't prevent unwrapping. The aggregate is not available anymore.
+// Therefore the debug values become undef.
+// CHECK-LABEL: sil [ossa] @unwrap_struct_phi_with_debug_uses :
+// CHECK:       bb3([[A:%.*]] : @owned $C):
+// CHECK-NEXT:    debug_value undef : $S, let, name "s"
+// CHECK-NEXT:    [[B:%.*]] = begin_borrow [[A]] : $C
+// CHECK-NEXT:    debug_value undef : $S, let, name "t"
+// CHECK-NEXT:    fix_lifetime [[B]] : $C
+// CHECK:       } // end sil function 'unwrap_struct_phi_with_debug_uses'
+sil [ossa] @unwrap_struct_phi_with_debug_uses : $@convention(thin) (@guaranteed S, @guaranteed S) -> @owned C {
+bb0(%0 : @guaranteed $S, %1 : @guaranteed $S):
+  cond_br undef, bb1, bb2
+
+bb1:
+  %2 = copy_value %0 : $S
+  br bb3(%2 : $S)
+
+bb2:
+  %3 = copy_value %1 : $S
+  br bb3(%3 : $S)
+
+bb3(%6 : @owned $S):
+  debug_value %6 : $S, let, name "s"
+  %7 = begin_borrow %6 : $S
+  debug_value %7 : $S, let, name "t"
+  %8 = struct_extract %7 : $S, #S.c
+  fix_lifetime %8 : $C
+  end_borrow %7 : $S
+  %9 = destructure_struct %6 : $S
+  return %9 : $C
+}
+
+// The same for an enum, including a debug use of a copy of the phi.
+// CHECK-LABEL: sil [ossa] @unwrap_enum_phi_with_debug_uses :
+// CHECK:       bb3([[A:%.*]] : @owned $C):
+// CHECK-NEXT:    debug_value undef : $E, let, name "e"
+// CHECK-NEXT:    [[C:%.*]] = copy_value [[A]] : $C
+// CHECK-NEXT:    debug_value undef : $E, let, name "f"
+// CHECK-NEXT:    destroy_value [[C]] : $C
+// CHECK:       } // end sil function 'unwrap_enum_phi_with_debug_uses'
+sil [ossa] @unwrap_enum_phi_with_debug_uses : $@convention(thin) (@guaranteed E, @guaranteed E) -> @owned C {
+bb0(%0 : @guaranteed $E, %1 : @guaranteed $E):
+  cond_br undef, bb1, bb2
+
+bb1:
+  %2 = copy_value %0 : $E
+  br bb3(%2 : $E)
+
+bb2:
+  %3 = copy_value %1 : $E
+  br bb3(%3 : $E)
+
+bb3(%6 : @owned $E):
+  debug_value %6 : $E, let, name "e"
+  %7 = copy_value %6 : $E
+  debug_value %7 : $E, let, name "f"
+  destroy_value %7 : $E
+  %8 = unchecked_enum_data %6 : $E, #E.a!enumelt
+  return %8 : $C
+}
+
+// Debug uses don't prevent splitting. The aggregate is re-created from the elements in the
+// debug info.
+// CHECK-LABEL: sil [ossa] @split_struct_phi_with_debug_uses :
+// CHECK:       bb3([[A:%.*]] : @owned $C, [[B:%.*]] : @owned $C):
+// CHECK-NEXT:    debug_value ([[A]] : $C, [[B]] : $C), let, name "s", transform {
+// CHECK:           struct $S2 (%0 : $C, %1 : $C)
+// CHECK:         tuple ([[A]] : $C, [[B]] : $C)
+// CHECK:       } // end sil function 'split_struct_phi_with_debug_uses'
+sil [ossa] @split_struct_phi_with_debug_uses : $@convention(thin) (@guaranteed S2, @guaranteed S2) -> @owned (C, C) {
+bb0(%0 : @guaranteed $S2, %1 : @guaranteed $S2):
+  cond_br undef, bb1, bb2
+
+bb1:
+  %2 = copy_value %0 : $S2
+  br bb3(%2 : $S2)
+
+bb2:
+  %3 = copy_value %1 : $S2
+  br bb3(%3 : $S2)
+
+bb3(%6 : @owned $S2):
+  debug_value %6 : $S2, let, name "s"
+  (%7, %8) = destructure_struct %6 : $S2
+  %9 = tuple (%7 : $C, %8 : $C)
+  return %9 : $(C, C)
+}

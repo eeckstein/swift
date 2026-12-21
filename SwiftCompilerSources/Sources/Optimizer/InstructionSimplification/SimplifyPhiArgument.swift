@@ -385,6 +385,9 @@ extension Phi {
       return false
     }
 
+    // The aggregate is not available anymore for debug info.
+    killDebugUses(of: aggregate, context)
+
     // Hoist the "unwrap" into all predecessors: pass the element instead of the aggregate.
     for incomingOp in incomingOperands {
       let element = uniqueUnwrap.createHoistedUnwrap(of: incomingOp.value, resultType: elementType,
@@ -449,7 +452,8 @@ extension Phi {
     guard !isReborrow, borrowedFrom == nil, value.ownership == .owned,
           // The aggregate must not be used for anything else than the `destructure`. Otherwise
           // it would have to be re-formed in the phi's block, which is not a simplification.
-          let destructure = value.uses.singleUse?.instruction as? MultipleValueInstruction,
+          // Debug uses are salvaged.
+          let destructure = value.uses.ignoreDebugUses.singleUse?.instruction as? MultipleValueInstruction,
           destructure is DestructureTupleInst || destructure is DestructureStructInst
     else {
       return false
@@ -488,6 +492,17 @@ extension Phi {
       result.uses.replaceAll(with: newArgument, context)
     }
     context.erase(instruction: destructure)
+
+    // Salvage the remaining debug uses of the old argument: re-create the aggregate from the new
+    // arguments and let the salvaging of the erased aggregate rewrite the `debug_value`s.
+    if !value.uses.isEmpty {
+      let builder = Builder(atBeginOf: block, context)
+      let aggregate: SingleValueInstruction = value.type.isTuple
+        ? builder.createTuple(type: value.type, elements: newArguments)
+        : builder.createStruct(type: value.type, elements: newArguments)
+      value.uses.replaceAll(with: aggregate, context)
+      context.erase(instruction: aggregate)
+    }
     block.eraseArgument(at: index, context)
     return true
   }
@@ -615,7 +630,9 @@ private func collectUnwraps(of aggregate: Value, into uniqueUnwrap: inout Unwrap
       if !collectUnwraps(of: copy, into: &uniqueUnwrap) {
         return false
       }
-    case is EndBorrowInst, is DestroyValueInst:
+    case is EndBorrowInst, is DestroyValueInst,
+         // Debug uses are killed (see `killDebugUses`).
+         is DebugValueInst:
       break
     default:
       guard use.index == 0, let unwrap = Unwrap(use.instruction) else {
@@ -691,12 +708,31 @@ private func removeUnwraps(of value: Value, _ context: SimplifyContext) {
       let newCopy = Builder(before: copy, context).createCopyValue(operand: copy.fromValue)
       copy.replace(with: newCopy, context)
       removeUnwraps(of: newCopy, context)
-    case is EndBorrowInst, is DestroyValueInst:
+    case is EndBorrowInst, is DestroyValueInst,
+         // Debug uses are killed (see `killDebugUses`).
+         is DebugValueInst:
       break
     default:
       let unwrap = Unwrap(use.instruction)!
       unwrap.element.uses.replaceAll(with: value, context)
       context.erase(instruction: unwrap.instruction)
+    }
+  }
+}
+
+/// Replaces the operands of `debug_value` uses of `value` - and of its (nested) borrow scopes and
+/// copies - with `undef`.
+private func killDebugUses(of value: Value, _ context: SimplifyContext) {
+  for use in Array(value.uses) {
+    switch use.instruction {
+    case let debugValue as DebugValueInst:
+      debugValue.killOperand(index: use.index, context)
+    case let beginBorrow as BeginBorrowInst:
+      killDebugUses(of: beginBorrow, context)
+    case let copy as CopyValueInst:
+      killDebugUses(of: copy, context)
+    default:
+      break
     }
   }
 }
