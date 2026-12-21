@@ -53,7 +53,7 @@ private struct IsBareObjectWalker : ValueDefUseWalker, ValueUseDefWalker {
     case is StructInst, is TupleInst, is EnumInst,
          is StructExtractInst, is TupleExtractInst, is UncheckedEnumDataInst,
          is DestructureStructInst, is DestructureTupleInst,
-         is BeginBorrowInst, is MarkDependenceInst,
+         is BeginBorrowInst, is MarkDependenceInst, is BorrowedFromInst,
          is BranchInst, is CondBranchInst, is SwitchEnumInst,
          is UpcastInst, is UncheckedRefCastInst,
          is BeginDeallocRefInst,

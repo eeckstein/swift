@@ -58,6 +58,40 @@ bb0:
   return %7 : $()
 }
 
+// A re-borrow phi doesn't use the object header.
+//
+// CHECK-LABEL: sil [ossa] @test_alloc_ref_reborrow :
+// CHECK:         alloc_ref [bare] [stack] $C
+// CHECK:         alloc_ref [bare] [stack] $C
+// CHECK:       } // end sil function 'test_alloc_ref_reborrow'
+sil [ossa] @test_alloc_ref_reborrow : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_ref [stack] $C
+  %1 = alloc_ref [stack] $C
+  cond_br undef, bb1, bb2
+
+bb1:
+  %2 = begin_borrow %0 : $C
+  br bb3(%2 : $C)
+
+bb2:
+  %3 = begin_borrow %1 : $C
+  br bb3(%3 : $C)
+
+bb3(%4 : @reborrow $C):
+  %5 = borrowed %4 : $C from (%0 : $C, %1 : $C)
+  %6 = ref_element_addr %5 : $C, #C.a
+  end_borrow %5 : $C
+  %8 = begin_dealloc_ref %1 : $C of %1 : $C
+  dealloc_ref %8 : $C
+  dealloc_stack_ref %1 : $C
+  %9 = begin_dealloc_ref %0 : $C of %0 : $C
+  dealloc_ref %9 : $C
+  dealloc_stack_ref %0 : $C
+  %10 = tuple ()
+  return %10 : $()
+}
+
 // CHECK-LABEL: sil @test_global_value :
 // CHECK:         global_value [bare] @g
 // CHECK:       } // end sil function 'test_global_value'
