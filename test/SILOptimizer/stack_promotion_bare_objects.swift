@@ -158,10 +158,10 @@ struct Iter<C: Collection>: IteratorProtocol {
   var hasNext: Bool { position < elements.endIndex }
 }
 
-// SIL-LABEL: sil hidden [noinline] @$s4main15wrappedIteratorySSSayypGF :
+// SIL-LABEL: sil {{hidden|shared}} [noinline] @$s4main15wrappedIteratorySSSayypGF{{(Tf4o_n)?}} :
 // SIL:         alloc_ref [bare] [stack] $Ref<Array<Any>>
-// SIL:       } // end sil function '$s4main15wrappedIteratorySSSayypGF'
-// IR-LABEL:  define {{.*}} @"$s4main15wrappedIteratorySSSayypGF"(
+// SIL:       } // end sil function '$s4main15wrappedIteratorySSSayypGF{{(Tf4o_n)?}}'
+// IR-LABEL:  define {{.*}} @"$s4main15wrappedIteratorySSSayypGF{{(Tf4o_n)?}}"(
 // IR-NOT:      @swift_deallocClassInstance
 // IR:        {{^}}}
 @inline(never) func wrappedIterator(_ a: [Any]) -> String {

@@ -56,8 +56,8 @@ public struct A: Comparable {
   var b: Int16
   var c: Int16
 
-  // CHECK-LABEL: sil shared @$s4test1AV1loiySbAC_ACtFZTf4nnd_n : $@convention(thin) (A, A) -> Bool {
-  // CHECK:       bb0([[LEFT:%[0-9]+]] : $A, [[RIGHT:%[0-9]+]] : $A):
+  // CHECK-LABEL: sil @$s4test1AV1loiySbAC_ACtFZ : $@convention(method) (A, A, @thin A.Type) -> Bool {
+  // CHECK:       bb0([[LEFT:%[0-9]+]] : $A, [[RIGHT:%[0-9]+]] : $A, {{%[0-9]+}} : $@thin A.Type):
   // CHECK-DAG:     [[L_A:%[0-9]+]] = struct_extract [[LEFT]], #A.a
   // CHECK-DAG:     [[L_A_V:%[0-9]+]] = struct_extract [[L_A]], #Int16._value
   // CHECK-DAG:     [[R_A:%[0-9]+]] = struct_extract [[RIGHT]], #A.a
