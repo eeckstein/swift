@@ -1,4 +1,5 @@
 // RUN: %target-sil-opt %s -onone-simplification -simplify-instruction=mark_dependence -enable-experimental-feature Lifetimes | %FileCheck %s
+// RUN: %target-sil-opt %s -onone-simplification -simplify-instruction=mark_dependence_addr -enable-experimental-feature Lifetimes | %FileCheck %s --check-prefix=ADDR
 
 // REQUIRES: swift_feature_Lifetimes
 
@@ -162,6 +163,178 @@ bb0(%0 : $*Builtin.Int64, %1 : $B):
   %3 = open_existential_ref %2 to $@opened(1, AnyObject) Self
   %4 = mark_dependence %0 on %3
   %5 = load %4
+  return %5
+}
+
+// CHECK-LABEL: sil [ossa] @mark_dependence_base_ossa :
+// CHECK-NOT:     init_existential_ref
+// CHECK-NOT:     enum
+// CHECK:         %2 = mark_dependence %0 on %1
+// CHECK-NEXT:    %3 = load [trivial] %2
+// CHECK-NEXT:    return %3
+// CHECK:       } // end sil function 'mark_dependence_base_ossa'
+sil [ossa] @mark_dependence_base_ossa : $@convention(thin) (@inout Builtin.Int64, @guaranteed B) -> Builtin.Int64 {
+bb0(%0 : $*Builtin.Int64, %1 : @guaranteed $B):
+  %2 = init_existential_ref %1 : $B : $B, $AnyObject
+  %3 = enum $Optional<AnyObject>, #Optional.some!enumelt, %2
+  %4 = mark_dependence %0 on %3
+  %5 = load [trivial] %4
+  return %5
+}
+
+// CHECK-LABEL: sil [ossa] @mark_dependence_base_ossa_owned :
+// CHECK-NOT:     init_existential_ref
+// CHECK-NOT:     enum
+// CHECK:         %2 = mark_dependence %0 on %1
+// CHECK-NEXT:    %3 = load [trivial] %2
+// CHECK-NEXT:    destroy_value %1
+// CHECK-NEXT:    return %3
+// CHECK:       } // end sil function 'mark_dependence_base_ossa_owned'
+sil [ossa] @mark_dependence_base_ossa_owned : $@convention(thin) (@inout Builtin.Int64, @owned B) -> Builtin.Int64 {
+bb0(%0 : $*Builtin.Int64, %1 : @owned $B):
+  %2 = init_existential_ref %1 : $B : $B, $AnyObject
+  %3 = enum $Optional<AnyObject>, #Optional.some!enumelt, %2
+  %4 = mark_dependence %0 on %3
+  %5 = load [trivial] %4
+  destroy_value %3
+  return %5
+}
+
+// CHECK-LABEL: sil [ossa] @mark_dependence_base_ossa_owned_other_use :
+// CHECK:         %3 = enum $Optional<AnyObject>, #Optional.some!enumelt, %2
+// CHECK:         %4 = mark_dependence %0 on %3
+// CHECK:       } // end sil function 'mark_dependence_base_ossa_owned_other_use'
+sil [ossa] @mark_dependence_base_ossa_owned_other_use : $@convention(thin) (@inout Builtin.Int64, @owned B) -> @owned Optional<AnyObject> {
+bb0(%0 : $*Builtin.Int64, %1 : @owned $B):
+  %2 = init_existential_ref %1 : $B : $B, $AnyObject
+  %3 = enum $Optional<AnyObject>, #Optional.some!enumelt, %2
+  %4 = mark_dependence %0 on %3
+  %5 = load [trivial] %4
+  return %3
+}
+
+// CHECK-LABEL: sil [ossa] @mark_dependence_base_ossa_owned_multi_block :
+// CHECK-NOT:     init_existential_ref
+// CHECK:         %2 = mark_dependence [nonescaping] %0 on %1
+// CHECK:       bb1:
+// CHECK-NEXT:    destroy_value %1
+// CHECK:       bb2:
+// CHECK-NEXT:    destroy_value %1
+// CHECK:       } // end sil function 'mark_dependence_base_ossa_owned_multi_block'
+sil [ossa] @mark_dependence_base_ossa_owned_multi_block : $@convention(thin) (@inout Builtin.Int64, @owned B) -> Builtin.Int64 {
+bb0(%0 : $*Builtin.Int64, %1 : @owned $B):
+  %2 = init_existential_ref %1 : $B : $B, $AnyObject
+  %3 = mark_dependence [nonescaping] %0 on %2
+  %4 = load [trivial] %3
+  cond_br undef, bb1, bb2
+bb1:
+  destroy_value %2
+  br bb3
+bb2:
+  destroy_value %2
+  br bb3
+bb3:
+  return %4
+}
+
+// CHECK-LABEL: sil [ossa] @mark_dependence_base_ossa_owned_dead_end :
+// CHECK-NOT:     enum
+// CHECK:         %2 = mark_dependence %0 on %1
+// CHECK:       bb1:
+// CHECK-NEXT:    destroy_value %1
+// CHECK-NEXT:    return
+// CHECK:       bb2:
+// CHECK-NEXT:    destroy_value [dead_end] %1
+// CHECK-NEXT:    unreachable
+// CHECK:       } // end sil function 'mark_dependence_base_ossa_owned_dead_end'
+sil [ossa] @mark_dependence_base_ossa_owned_dead_end : $@convention(thin) (@inout Builtin.Int64, @owned B) -> Builtin.Int64 {
+bb0(%0 : $*Builtin.Int64, %1 : @owned $B):
+  %2 = enum $Optional<B>, #Optional.some!enumelt, %1
+  %3 = mark_dependence %0 on %2
+  %4 = load [trivial] %3
+  cond_br undef, bb1, bb2
+bb1:
+  destroy_value %2
+  return %4
+bb2:
+  destroy_value [dead_end] %2
+  unreachable
+}
+
+// Debug info is preserved in Onone simplification. Therefore the debug_value blocks the optimization.
+// CHECK-LABEL: sil [ossa] @mark_dependence_base_ossa_owned_debug_value :
+// CHECK:         %2 = init_existential_ref %1
+// CHECK:         %3 = mark_dependence %0 on %2
+// CHECK:         debug_value %2
+// CHECK:       } // end sil function 'mark_dependence_base_ossa_owned_debug_value'
+sil [ossa] @mark_dependence_base_ossa_owned_debug_value : $@convention(thin) (@inout Builtin.Int64, @owned B) -> Builtin.Int64 {
+bb0(%0 : $*Builtin.Int64, %1 : @owned $B):
+  %2 = init_existential_ref %1 : $B : $B, $AnyObject
+  %3 = mark_dependence %0 on %2
+  %4 = load [trivial] %3
+  debug_value %2, let, name "x"
+  destroy_value %2
+  return %4
+}
+
+// CHECK-LABEL: sil [ossa] @mark_dependence_base_ossa_owned_copy :
+// CHECK:         %2 = copy_value %1
+// CHECK-NOT:     enum
+// CHECK:         %3 = mark_dependence %0 on %2
+// CHECK:         destroy_value %2
+// CHECK:       } // end sil function 'mark_dependence_base_ossa_owned_copy'
+sil [ossa] @mark_dependence_base_ossa_owned_copy : $@convention(thin) (@inout Builtin.Int64, @guaranteed B) -> Builtin.Int64 {
+bb0(%0 : $*Builtin.Int64, %1 : @guaranteed $B):
+  %2 = copy_value %1
+  %3 = enum $Optional<B>, #Optional.some!enumelt, %2
+  %4 = mark_dependence %0 on %3
+  %5 = load [trivial] %4
+  destroy_value %3
+  return %5
+}
+
+// CHECK-LABEL: sil [ossa] @mark_dependence_base_ossa_open_existential :
+// CHECK-NOT:     open_existential_ref
+// CHECK:         %2 = mark_dependence [nonescaping] %0 on %1
+// CHECK-NEXT:    %3 = load [trivial] %2
+// CHECK-NEXT:    return %3
+// CHECK:       } // end sil function 'mark_dependence_base_ossa_open_existential'
+sil [ossa] @mark_dependence_base_ossa_open_existential : $@convention(thin) (@inout Builtin.Int64, @guaranteed AnyObject) -> Builtin.Int64 {
+bb0(%0 : $*Builtin.Int64, %1 : @guaranteed $AnyObject):
+  %2 = open_existential_ref %1 to $@opened(2, AnyObject) Self
+  %3 = mark_dependence [nonescaping] %0 on %2
+  %4 = load [trivial] %3
+  return %4
+}
+
+// ADDR-LABEL: sil [ossa] @mark_dependence_addr_base_ossa :
+// ADDR-NOT:     init_existential_ref
+// ADDR-NOT:     enum
+// ADDR:         mark_dependence_addr %0 on %1
+// ADDR-NEXT:    tuple
+// ADDR:       } // end sil function 'mark_dependence_addr_base_ossa'
+sil [ossa] @mark_dependence_addr_base_ossa : $@convention(thin) (@inout Builtin.Int64, @guaranteed B) -> () {
+bb0(%0 : $*Builtin.Int64, %1 : @guaranteed $B):
+  %2 = init_existential_ref %1 : $B : $B, $AnyObject
+  %3 = enum $Optional<AnyObject>, #Optional.some!enumelt, %2
+  mark_dependence_addr %0 on %3
+  %5 = tuple ()
+  return %5
+}
+
+// ADDR-LABEL: sil [ossa] @mark_dependence_addr_base_ossa_owned :
+// ADDR-NOT:     init_existential_ref
+// ADDR-NOT:     enum
+// ADDR:         mark_dependence_addr %0 on %1
+// ADDR-NEXT:    destroy_value %1
+// ADDR:       } // end sil function 'mark_dependence_addr_base_ossa_owned'
+sil [ossa] @mark_dependence_addr_base_ossa_owned : $@convention(thin) (@inout Builtin.Int64, @owned B) -> () {
+bb0(%0 : $*Builtin.Int64, %1 : @owned $B):
+  %2 = init_existential_ref %1 : $B : $B, $AnyObject
+  %3 = enum $Optional<AnyObject>, #Optional.some!enumelt, %2
+  mark_dependence_addr %0 on %3
+  destroy_value %3
+  %5 = tuple ()
   return %5
 }
 
