@@ -1,6 +1,8 @@
 // VJP inlining tests.
 
-// RUN: %target-swift-frontend -emit-sil -O -verify -Xllvm -debug-only=sil-inliner -Xllvm -sil-print-pass-name %s 2>&1 | %FileCheck %s
+// RUN: %target-swift-frontend -emit-sil -O -verify -Xllvm -debug-only=sil-inliner -Xllvm -sil-print-pass-name %s > %t.out 2>&1
+// RUN: %FileCheck %s < %t.out
+// RUN: %FileCheck %s --check-prefix=SIMPLE < %t.out
 
 // REQUIRES: asserts
 // UNSUPPORTED: OS=windows-msvc
@@ -106,6 +108,7 @@ func wrapperWithControlFlowOnSimple(x: Float) -> Float {
 func wrapperOnSimple(x: Float) -> Float {
     return simple(x: x)
 }
-// CHECK-LABEL: decision {{.*}} $s12vjp_inlining6simple1xS2f_tFTJrSpSr
-// TODO: check why this is failing
-// xCHECK-NEXT: "reverse-mode derivative of vjp_inlining.simple(x:)" inlined into "reverse-mode derivative of vjp_inlining.wrapperOnSimple(x:)"
+// This inlining happens in the early inliner, i.e. before the inlining decisions checked with the CHECK prefix.
+// Therefore it is checked with a separate prefix.
+// SIMPLE:      decision {{.*}} $s12vjp_inlining6simple1xS2f_tFTJrSpSr
+// SIMPLE-NEXT: "reverse-mode derivative of vjp_inlining.simple(x:)" inlined into "reverse-mode derivative of vjp_inlining.wrapperOnSimple(x:)"
