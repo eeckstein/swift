@@ -372,3 +372,42 @@ bb0(%0 : $Float):
 
   return %52                                      // id: %56
 } // end sil function '$s3src9squareVjpySf5value_S2fc8pullbacktSfF'
+
+sil @push_orig : $@convention(thin) (Float, Float) -> Float
+sil @push_jvp : $@convention(thin) (Float, Float) -> (Float, @owned @callee_guaranteed (Float) -> Float)
+sil @push_vjp : $@convention(thin) (Float, Float) -> (Float, @owned @callee_guaranteed (Float) -> Float)
+
+// In OSSA, the `convert_escape_to_noescape` of an owned `differentiable_function`
+// is pushed into its components, although the `differentiable_function` has
+// a `destroy_value` use. The components are converted before the
+// `differentiable_function`, which consumes them. This lets the extract and
+// the closures fold, ending up in a direct call of the vjp.
+//
+// CHECK-LABEL: sil [ossa] @push_noescape_into_owned_differentiable_function :
+// CHECK:       bb0(%0 : $Float, %1 : $Float):
+// CHECK:         [[V:%.*]] = function_ref @push_vjp
+// CHECK-NEXT:    [[R:%.*]] = apply [[V]](%0, %1)
+// CHECK-NEXT:    ([[VAL:%.*]], [[PB:%.*]]) = destructure_tuple [[R]]
+// CHECK-NEXT:    destroy_value [[PB]]
+// CHECK-NEXT:    return [[VAL]]
+// CHECK:       } // end sil function 'push_noescape_into_owned_differentiable_function'
+sil [ossa] @push_noescape_into_owned_differentiable_function : $@convention(thin) (Float, Float) -> Float {
+bb0(%0 : $Float, %1 : $Float):
+  %2 = function_ref @push_orig : $@convention(thin) (Float, Float) -> Float
+  %3 = partial_apply [callee_guaranteed] %2(%1) : $@convention(thin) (Float, Float) -> Float
+  %4 = function_ref @push_jvp : $@convention(thin) (Float, Float) -> (Float, @owned @callee_guaranteed (Float) -> Float)
+  %5 = partial_apply [callee_guaranteed] %4(%1) : $@convention(thin) (Float, Float) -> (Float, @owned @callee_guaranteed (Float) -> Float)
+  %6 = function_ref @push_vjp : $@convention(thin) (Float, Float) -> (Float, @owned @callee_guaranteed (Float) -> Float)
+  %7 = partial_apply [callee_guaranteed] %6(%1) : $@convention(thin) (Float, Float) -> (Float, @owned @callee_guaranteed (Float) -> Float)
+  %8 = differentiable_function [parameters 0] [results 0] %3 with_derivative {%5, %7}
+  %9 = convert_escape_to_noescape %8 to $@differentiable(reverse) @noescape @callee_guaranteed (Float) -> Float
+  %10 = begin_borrow %9
+  %11 = differentiable_function_extract [vjp] %10
+  %12 = apply %11(%0) : $@noescape @callee_guaranteed (Float) -> (Float, @owned @callee_guaranteed (Float) -> Float)
+  (%13, %14) = destructure_tuple %12
+  end_borrow %10
+  destroy_value %9
+  destroy_value %14
+  destroy_value %8
+  return %13
+}
